@@ -2,6 +2,7 @@ package domain.hiking
 
 import domain.hikers.HikerId
 import domain.shared.Actor
+import domain.shared.DomainException
 import domain.trails.DeparturePoint
 import domain.trails.Difficulty
 import domain.trails.TrailId
@@ -53,13 +54,42 @@ class Hike(
     fun hasStarted(now: OffsetDateTime): Boolean = !now.isBefore(details.startsAt)
 
     fun isRegistrationOpen(now: OffsetDateTime): Boolean =
-        (status == HikeStatus.OPEN || status == HikeStatus.FULL) && now.isBefore(details.registrationDeadline)
+        isAcceptingRegistrations() && now.isBefore(details.registrationDeadline)
 
-    fun markFull(by: Actor, at: OffsetDateTime): HikeBecameFull = TODO()
+    private fun isAcceptingRegistrations(): Boolean = status == HikeStatus.OPEN || status == HikeStatus.FULL
 
-    fun reopen(by: Actor, at: OffsetDateTime): HikeReopened = TODO()
+    /** La dernière place est prise. */
+    fun markFull(by: Actor, at: OffsetDateTime): HikeBecameFull {
+        transition(HikeStatus.OPEN, HikeStatus.FULL, by, at)
+        return HikeBecameFull(id, by, at)
+    }
 
-    fun close(at: OffsetDateTime): HikeClosed = TODO()
+    /** Une place confirmée s’est libérée sans être reprise. */
+    fun reopen(by: Actor, at: OffsetDateTime): HikeReopened {
+        transition(HikeStatus.FULL, HikeStatus.OPEN, by, at)
+        return HikeReopened(id, by, at)
+    }
 
-    fun cancel(reason: String, by: Actor, at: OffsetDateTime): HikeCancelled = TODO()
+    /** Fermeture automatique à la date limite; attribuée au système. */
+    fun close(at: OffsetDateTime): HikeClosed {
+        if (!isAcceptingRegistrations()) throw DomainException("Randonnée non ouverte : $status")
+        if (isRegistrationOpen(at)) throw DomainException("Date limite d’inscription non atteinte")
+        history += StatusChange(HikeStatus.CLOSED, Actor.System, at)
+        return HikeClosed(id, at)
+    }
+
+    /** Possible à tout moment avant le début, avec un motif. */
+    fun cancel(reason: String, by: Actor, at: OffsetDateTime): HikeCancelled {
+        if (status == HikeStatus.CANCELLED) throw DomainException("Randonnée déjà annulée")
+        if (hasStarted(at)) throw DomainException("Randonnée déjà commencée")
+        if (reason.isBlank()) throw DomainException("Motif d’annulation requis")
+        cancellation = Cancellation(reason, by, at)
+        history += StatusChange(HikeStatus.CANCELLED, by, at)
+        return HikeCancelled(id, reason, by, at)
+    }
+
+    private fun transition(from: HikeStatus, to: HikeStatus, by: Actor, at: OffsetDateTime) {
+        if (status != from) throw DomainException("Transition $status → $to impossible")
+        history += StatusChange(to, by, at)
+    }
 }

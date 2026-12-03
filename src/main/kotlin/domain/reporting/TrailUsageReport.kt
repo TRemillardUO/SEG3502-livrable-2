@@ -1,6 +1,7 @@
 package domain.reporting
 
 import domain.hiking.HikeRepository
+import domain.hiking.HikeStatus
 import domain.registration.HikeRosterRepository
 import domain.trails.TrailId
 import java.time.LocalDate
@@ -21,5 +22,12 @@ class ReportingFacade(
     private val hikes: HikeRepository,
     private val rosters: HikeRosterRepository,
 ) {
-    fun trailUsage(trailId: TrailId, period: ReportPeriod): TrailUsageReport = TODO()
+    fun trailUsage(trailId: TrailId, period: ReportPeriod): TrailUsageReport {
+        val hikesInPeriod = hikes.findAll().filter {
+            it.trailId == trailId && it.details.startsAt.toLocalDate() in period.from..period.to
+        }
+        val (cancelled, held) = hikesInPeriod.partition { it.status == HikeStatus.CANCELLED }
+        val participants = held.sumOf { rosters.findByHikeId(it.id)?.confirmed()?.size ?: 0 }
+        return TrailUsageReport(trailId, period, hikesInPeriod.size, participants, cancelled.size)
+    }
 }

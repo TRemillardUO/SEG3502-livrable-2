@@ -3,6 +3,7 @@ package domain.registration
 import domain.hikers.HikerId
 import domain.hiking.HikeId
 import domain.shared.DomainEvent
+import domain.shared.DomainException
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -65,13 +66,51 @@ class HikeRoster(
 
     fun activeRegistrationOf(hikerId: HikerId): Registration? = entries.find { it.hikerId == hikerId && it.isActive }
 
+    /** Position (à partir de 1) d’une inscription dans la liste d’attente, ou null. */
+    fun waitlistPosition(registrationId: RegistrationId): Int? =
+        waitlist().indexOfFirst { it.id == registrationId }.takeIf { it >= 0 }?.plus(1)
+
     /** Place confirmée si la capacité le permet, sinon liste d’attente; une seule inscription active par membre. */
-    fun signUp(hikerId: HikerId, at: OffsetDateTime): List<DomainEvent> = TODO()
+    fun signUp(hikerId: HikerId, at: OffsetDateTime): List<DomainEvent> {
+        if (activeRegistrationOf(hikerId) != null) throw DomainException("Inscription déjà active pour ce membre")
+        val id = RegistrationId(UUID.randomUUID())
+        val event = if (isFull()) {
+            HikerWaitlisted(hikeId, id, hikerId, waitlist().size + 1, at)
+        } else {
+            HikerSignedUp(hikeId, id, hikerId, at)
+        }
+        val status = if (event is HikerWaitlisted) RegistrationStatus.WAITLISTED else RegistrationStatus.CONFIRMED
+        entries += Registration(id, hikerId, at, status)
+        return listOf(event)
+    }
 
     /** Annule l’inscription; une place confirmée libérée revient au premier en attente. */
-    fun cancel(registrationId: RegistrationId, at: OffsetDateTime): List<DomainEvent> = TODO()
+    fun cancel(registrationId: RegistrationId, at: OffsetDateTime): List<DomainEvent> {
+        val registration = registration(registrationId)?.takeIf { it.isActive }
+            ?: throw DomainException("Aucune inscription active : ${registrationId.value}")
+        val freesAPlace = registration.status == RegistrationStatus.CONFIRMED
+        registration.cancel()
+        val events = mutableListOf<DomainEvent>(SignUpCancelled(hikeId, registration.id, registration.hikerId, at))
+        if (freesAPlace) {
+            waitlist().firstOrNull()?.let { next ->
+                next.confirm()
+                events += WaitlistedHikerPromoted(hikeId, next.id, next.hikerId, at)
+            }
+        }
+        return events
+    }
 
-    fun cancelAll(at: OffsetDateTime): List<DomainEvent> = TODO()
+    /** Annulation de la randonnée : toutes les inscriptions actives deviennent annulées. */
+    fun cancelAll(at: OffsetDateTime): List<SignUpCancelled> =
+        entries.filter { it.isActive }.map { registration ->
+            registration.cancel()
+            SignUpCancelled(hikeId, registration.id, registration.hikerId, at)
+        }
 
-    fun recordReminderSent(registrationId: RegistrationId, at: OffsetDateTime): DomainEvent = TODO()
+    fun recordReminderSent(registrationId: RegistrationId, at: OffsetDateTime): DomainEvent {
+        val registration = registration(registrationId)?.takeIf { it.status == RegistrationStatus.CONFIRMED }
+            ?: throw DomainException("Aucune inscription confirmée : ${registrationId.value}")
+        registration.markReminderSent()
+        return ReminderRecorded(hikeId, registration.id, registration.hikerId, at)
+    }
 }

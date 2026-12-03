@@ -1,5 +1,6 @@
 package domain.hikers
 
+import domain.shared.DomainException
 import domain.trails.Difficulty
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -82,15 +83,32 @@ class Hiker(
 
     val isOrganizer: Boolean get() = certification != null
 
+    /** Difficulté au plus un niveau au-dessus de l’habileté. */
+    fun matchesSkillLevel(difficulty: Difficulty): Boolean = difficulty <= profile.skillLevel.maxDifficulty()
+
     /** Adhésion active et difficulté au plus un niveau au-dessus de l’habileté. */
     fun canSignUpFor(difficulty: Difficulty): Boolean =
-        membershipStatus == MembershipStatus.ACTIVE && difficulty <= profile.skillLevel.maxDifficulty()
+        membershipStatus == MembershipStatus.ACTIVE && matchesSkillLevel(difficulty)
 
-    fun updateProfile(profile: HikerProfile, guardianWaiver: Waiver?, at: OffsetDateTime): HikerProfileUpdated = TODO()
+    /** Renseignements personnels seulement; l’adhésion et la certification restent inchangées. */
+    fun updateProfile(profile: HikerProfile, guardianWaiver: Waiver?, at: OffsetDateTime): HikerProfileUpdated {
+        if (!profile.isComplete()) throw DomainException("Renseignements personnels incomplets")
+        if (guardianWaiver != null && !guardianWaiver.isValidFor(profile)) throw DomainException("Décharge non valide")
+        this.profile = profile
+        guardianWaiver?.let { waiver = it }
+        return HikerProfileUpdated(id, at)
+    }
 
-    fun changeMembershipStatus(status: MembershipStatus, at: OffsetDateTime): MembershipStatusChanged = TODO()
+    fun changeMembershipStatus(status: MembershipStatus, at: OffsetDateTime): MembershipStatusChanged {
+        membershipStatus = status
+        return MembershipStatusChanged(id, status, at)
+    }
 
-    fun approveAsOrganizer(certification: OrganizerCertification, at: OffsetDateTime): OrganizerApproved = TODO()
+    fun approveAsOrganizer(certification: OrganizerCertification, at: OffsetDateTime): OrganizerApproved {
+        if (!certification.isConsistent()) throw DomainException("Certification incohérente")
+        this.certification = certification
+        return OrganizerApproved(id, certification.certificateNumber, certification.organizerLevel, at)
+    }
 }
 
 /** Racine de l’agrégat Code d’invitation : un code ne sert qu’une fois. */
@@ -100,5 +118,9 @@ class InvitationCode(val code: String, usedBy: HikerId? = null) {
 
     val isUsed: Boolean get() = usedBy != null
 
-    fun use(hikerId: HikerId, at: OffsetDateTime): InvitationCodeUsed = TODO()
+    fun use(hikerId: HikerId, at: OffsetDateTime): InvitationCodeUsed {
+        if (isUsed) throw DomainException("Code d’invitation déjà utilisé")
+        usedBy = hikerId
+        return InvitationCodeUsed(code, hikerId, at)
+    }
 }

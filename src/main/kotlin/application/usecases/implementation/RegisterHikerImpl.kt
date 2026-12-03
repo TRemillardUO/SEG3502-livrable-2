@@ -6,6 +6,7 @@ import application.usecases.RegisterHiker
 import domain.hikers.HikersFacade
 import domain.identity.IdentityFacade
 import java.time.Clock
+import java.time.LocalDate
 import java.util.UUID
 
 class RegisterHikerImpl(
@@ -15,5 +16,13 @@ class RegisterHikerImpl(
     private val clock: Clock,
 ) : RegisterHiker {
 
-    override fun registerHiker(query: RegisterHikerQuery): UUID = TODO()
+    /** Le courriel est vérifié avant toute création pour qu’un refus ne consomme aucun code. */
+    override fun registerHiker(query: RegisterHikerQuery): UUID {
+        identity.requireEmailAvailable(query.email)
+        val hikerId = hikers.registerHiker(
+            query.invitationCode, query.email, query.profile.toDomain(), query.waiver.toDomain(LocalDate.now(clock)),
+        )
+        identity.createAccount(query.email, passwordHasher.hash(query.password), hikerId)
+        return hikerId.value
+    }
 }
