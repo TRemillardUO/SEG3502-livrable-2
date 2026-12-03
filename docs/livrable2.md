@@ -79,7 +79,7 @@ Ce document décrit le domaine de CAR-HMS tel qu'il est implémenté dans notre 
 17. Les transitions permises sont :
     - `OPEN` vers `FULL` (`markFull`), et `FULL` vers `OPEN` (`reopen`) ;
     - `OPEN` ou `FULL` vers `CLOSED` (`close`), une fois la date limite passée ;
-    - n'importe quel statut vers `CANCELLED` (`cancel`), avant le début et avec un motif.
+    - `OPEN`, `FULL` ou `CLOSED` vers `CANCELLED` (`cancel`), avant le début et avec un motif.
 
     Les autres transitions lèvent une `DomainException`.
 18. On accepte une inscription ou une annulation individuelle seulement si `Hike.isRegistrationOpen(now)` est vrai : le statut est `OPEN` ou `FULL` et la date limite n'est pas atteinte. Une randonnée fermée ou annulée refuse les deux.
@@ -1101,7 +1101,7 @@ sequenceDiagram
 1. K. Kalala, Système de gestion des événements de randonnée du Cairn (CAR-HMS), Document des exigences initiales (CAR-Req-01), SEG 3102/3502, Université d'Ottawa, automne 2026.
 2. K. Kalala, SEG 3502, Projet de l'automne 2026, Livrable 2 : Domaine, Université d'Ottawa, 2026.
 3. K. Kalala, notes de cours de SEG 3502, Université d'Ottawa, 2026.
-4. Commission de la capitale nationale, Sentiers de la CCN (données ouvertes), <https://ncc-hub-nccccn.hub.arcgis.com/datasets/c0b7abc0c9a74a0285807ea257ae4e00_1/about>.
+4. Commission de la capitale nationale, Sentiers de la CCN (données ouvertes), <https://ncc-hub-ncc-ccn.hub.arcgis.com/datasets/c0b7abc0c9a74a0285807ea257ae4e00_1/about>.
 5. Cucumber, documentation, <https://cucumber.io/docs/>.
 6. Gradle, Gradle User Manual, <https://docs.gradle.org/current/userguide/userguide.html>.
 7. JetBrains, documentation de Kotlin, <https://kotlinlang.org/docs/home.html>.
